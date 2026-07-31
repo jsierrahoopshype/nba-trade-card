@@ -25,7 +25,7 @@
   #status.error { color: #ff8a8a; } #status.ok { color: #7ee8a3; }
   button {
     font-family: 'Poppins', Arial, sans-serif; font-weight: 600; font-size: 15px; padding: 12px 28px;
-    border-radius: 999px; border: none; cursor: pointer; background: linear-gradient(135deg, #6a5cff, #ff5ca8);
+    border-radius: 999px; border: none; cursor: pointer; background: linear-gradient(135deg, #8B7CFF, #FF5CA8);
     color: white; letter-spacing: 0.02em;
   }
   button:disabled { opacity: 0.4; cursor: not-allowed; }
@@ -110,6 +110,12 @@ function ensureFonts() {
 }
 
 /* ---------------- design layer ---------------- */
+// FIXED brand identity — same every day, independent of which team is trending.
+// Team colors stay confined to the destination/traded-for rows, where they
+// already work as small supporting accents, not the card's whole identity.
+const BRAND_A = '#8B7CFF';
+const BRAND_B = '#FF5CA8';
+
 const TEAM_COLORS = {
   ATL:'#E03A3E',BOS:'#007A33',BKN:'#000000',CHA:'#1D1160',CHI:'#CE1141',CLE:'#860038',
   DAL:'#00538C',DEN:'#0E2240',DET:'#C8102E',GSW:'#1D428A',HOU:'#CE1141',IND:'#002D62',
@@ -150,7 +156,7 @@ function usableAccent(hex) {
 }
 function teamColor(name, fallback) {
   const ab = teamAbbr(name);
-  const raw = (ab && TEAM_COLORS[ab]) || fallback || '#7c6bff';
+  const raw = (ab && TEAM_COLORS[ab]) || fallback || BRAND_A;
   return usableAccent(raw);
 }
 function rgba(h, a) { const [r,g,b] = hexToRgb(h); return `rgba(${r},${g},${b},${a})`; }
@@ -166,13 +172,15 @@ function fitFont(c, text, maxW, base, weight, min=14) {
   do { c.font = `${weight} ${s}px Poppins, sans-serif`; if (c.measureText(text).width <= maxW || s <= min) break; s -= 1; } while (true);
   return s;
 }
-function drawBackground(c, accent) {
+function brandGradient(c, x0, x1) {
+  const g = c.createLinearGradient(x0, 0, x1, 0);
+  g.addColorStop(0, BRAND_A); g.addColorStop(1, BRAND_B);
+  return g;
+}
+function drawBackground(c) {
   const g = c.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, '#0d0a22'); g.addColorStop(1, '#241f4d');
   c.fillStyle = g; c.fillRect(0, 0, W, H);
-  const rg = c.createRadialGradient(W/2, 300, 40, W/2, 300, 680);
-  rg.addColorStop(0, rgba(accent, 0.26)); rg.addColorStop(1, 'rgba(0,0,0,0)');
-  c.fillStyle = rg; c.fillRect(0, 0, W, H);
   c.save(); c.globalAlpha = 0.03;
   for (let i=0;i<850;i++){ c.fillStyle = Math.random()>0.5?'#fff':'#000'; c.fillRect(Math.random()*W, Math.random()*H, 2, 2); }
   c.restore();
@@ -222,12 +230,10 @@ async function render() {
   if (!digest.hasTrades) { setStatus("No trades were built in the last 24 hours.", "error"); return; }
 
   const c = ctx;
-  const topDestName = digest.topDestinations[0] ? digest.topDestinations[0][0] : null;
-  const accent = teamColor(topDestName, '#7c6bff');
-  drawBackground(c, accent);
+  drawBackground(c);
 
   const MX = 64;
-  c.save(); c.beginPath(); c.arc(MX+6, 40, 6, 0, Math.PI*2); c.fillStyle = accent; c.fill(); c.restore();
+  c.save(); c.beginPath(); c.arc(MX+6, 40, 6, 0, Math.PI*2); c.fillStyle = BRAND_B; c.fill(); c.restore();
   F(c, 800, 20); c.fillStyle = 'rgba(255,255,255,0.75)'; c.textAlign = 'left'; c.textBaseline = 'middle';
   c.fillText('HOOPSMATIC  ·  NBA TRADE MACHINE', MX+20, 40);
   F(c, 700, 18); c.fillStyle = 'rgba(255,255,255,0.4)'; c.textAlign = 'right';
@@ -235,31 +241,44 @@ async function render() {
 
   c.textAlign = 'center';
   const h1 = '#1 MOST TRADED PLAYER';
-  const h1fs = fitFont(c, h1, W-2*MX, 46, 800, 30);
-  F(c, 800, h1fs); c.fillStyle = accent;
+  const h1fs = fitFont(c, h1, W-2*MX, 50, 800, 30);
+  F(c, 800, h1fs);
+  const h1w = c.measureText(h1).width;
+  c.fillStyle = brandGradient(c, W/2-h1w/2, W/2+h1w/2);
   c.fillText(h1, W/2, 96);
   F(c, 700, 24); c.fillStyle = 'rgba(255,255,255,0.85)';
   c.fillText('IN THE LAST 24 HOURS', W/2, 134);
-  c.save(); c.strokeStyle = rgba(accent, 0.55); c.lineWidth = 3;
+  c.save(); c.strokeStyle = rgba(BRAND_B, 0.6); c.lineWidth = 3;
   c.beginPath(); c.moveTo(W/2-46, 156); c.lineTo(W/2+46, 156); c.stroke(); c.restore();
 
   const heroW = 460, heroH = 420, heroX = W/2 - heroW/2, heroY = 186;
+  const glowCx = W/2, glowCy = heroY + heroH*0.45;
+  const glow = c.createRadialGradient(glowCx, glowCy, 20, glowCx, glowCy, 340);
+  glow.addColorStop(0, rgba(BRAND_B, 0.30)); glow.addColorStop(1, 'rgba(0,0,0,0)');
+  c.fillStyle = glow; c.fillRect(0, 0, W, H);
+
   const heroImg = await loadImage(fuzzyLookup(maps.headshots, digest.topPlayer));
   drawCoverRect(c, heroImg, heroX, heroY, heroW, heroH, 28);
-  c.save(); roundRect(c, heroX, heroY, heroW, heroH, 28); c.lineWidth = 3; c.strokeStyle = rgba(accent,0.7); c.stroke(); c.restore();
+
+  c.save();
+  roundRect(c, heroX, heroY+heroH-10, heroW, 10, 5);
+  c.fillStyle = brandGradient(c, heroX, heroX+heroW); c.fill();
+  c.restore();
+  c.save(); roundRect(c, heroX, heroY, heroW, heroH, 28); c.lineWidth = 2; c.strokeStyle = 'rgba(255,255,255,0.18)'; c.stroke(); c.restore();
 
   const tagText = '#1 MOST TRADED';
   F(c, 800, 20);
   const tagW = c.measureText(tagText).width + 34, tagH = 44;
-  const tagX = heroX - 14, tagY = heroY - 14;
+  const tagCx = heroX + 4, tagCy = heroY + 6;
   c.save();
-  roundRect(c, tagX, tagY, tagW, tagH, 10);
-  c.fillStyle = accent; c.fill();
-  c.restore();
+  c.translate(tagCx, tagCy); c.rotate(-5 * Math.PI/180); c.translate(-tagW/2, -tagH/2);
+  roundRect(c, 0, 0, tagW, tagH, 10);
+  c.fillStyle = BRAND_B; c.fill();
   c.fillStyle = '#fff'; c.textAlign='left'; c.textBaseline='middle';
-  F(c, 800, 20); c.fillText(tagText, tagX+17, tagY+tagH/2+1);
+  F(c, 800, 20); c.fillText(tagText, 17, tagH/2+1);
+  c.restore();
 
-  let ny = heroY + heroH + 46;
+  let ny = heroY + heroH + 56;
   c.fillStyle = '#fff'; c.textAlign='center'; c.textBaseline='alphabetic';
   const nameFs = fitFont(c, digest.topPlayer, W-2*MX, 88, 800, 44);
   F(c, 800, nameFs); c.fillText(digest.topPlayer, W/2, ny);
@@ -272,9 +291,7 @@ async function render() {
   const by = ny + 28, bx = W/2 - badgeW/2;
   c.save();
   roundRect(c, bx, by, badgeW, badgeH, badgeH/2);
-  const bg = c.createLinearGradient(bx,0,bx+badgeW,0);
-  bg.addColorStop(0, accent); bg.addColorStop(1, lighten(accent,0.28));
-  c.fillStyle = bg; c.fill();
+  c.fillStyle = brandGradient(c, bx, bx+badgeW); c.fill();
   c.restore();
   c.fillStyle = '#fff'; c.textAlign='center';
   F(c, 800, 40); c.fillText(sharePct, W/2, by+38);
@@ -282,12 +299,12 @@ async function render() {
   c.fillText(badgeText2, W/2, by+66);
 
   let y = by + badgeH + 30;
-  c.save(); c.strokeStyle = rgba(accent,0.45); c.lineWidth = 2;
+  c.save(); c.strokeStyle = rgba(BRAND_B,0.4); c.lineWidth = 2;
   c.beginPath(); c.moveTo(MX, y); c.lineTo(W-MX, y); c.stroke(); c.restore();
   y += 30;
 
   function sectionLabel(text) {
-    c.save(); c.beginPath(); c.arc(MX+6, y, 5, 0, Math.PI*2); c.fillStyle = accent; c.fill(); c.restore();
+    c.save(); c.beginPath(); c.arc(MX+6, y, 5, 0, Math.PI*2); c.fillStyle = BRAND_B; c.fill(); c.restore();
     F(c, 800, 21); c.fillStyle = 'rgba(255,255,255,0.62)'; c.textAlign='left'; c.textBaseline='middle';
     c.fillText(text, MX+22, y);
     y += 30;
@@ -300,7 +317,7 @@ async function render() {
       if (!entry) { y += rowH + gap; continue; }
       const [name, count] = entry;
       const pct = (count/digest.topCount)*100;
-      const col = kind==='dest' ? teamColor(name, accent) : accent;
+      const col = kind==='dest' ? teamColor(name, BRAND_A) : BRAND_A;
       const rowY = y;
       roundRect(c, MX, rowY, W-2*MX, rowH, 18);
       c.fillStyle = 'rgba(255,255,255,0.045)'; c.fill();
@@ -334,7 +351,7 @@ async function render() {
   await chipRow(digest.topTradedForPlayers, 'for');
 
   y += 16;
-  c.save(); c.strokeStyle = rgba(accent,0.4); c.lineWidth=2;
+  c.save(); c.strokeStyle = rgba(BRAND_B,0.35); c.lineWidth=2;
   c.beginPath(); c.moveTo(MX, y); c.lineTo(W-MX, y); c.stroke(); c.restore();
   c.fillStyle = 'rgba(255,255,255,0.5)'; F(c, 700, 22); c.textAlign='center';
   c.fillText('hoopsmatic.com', W/2, y+32);
